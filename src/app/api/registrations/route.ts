@@ -17,7 +17,11 @@ export async function POST(request: NextRequest) {
         }
 
         const supabase = getAdminClient();
-        const data = parsed.data;
+        // A solo registration never stores partner details, even if the
+        // client sent leftovers from before the toggle was switched off.
+        const data = parsed.data.has_partner
+            ? parsed.data
+            : { ...parsed.data, student2_name: "", student2_id: "", student2_email: "" };
 
         const { data: activeYear } = await supabase
             .from("academic_years")

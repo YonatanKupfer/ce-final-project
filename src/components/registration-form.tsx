@@ -34,7 +34,7 @@ export function RegistrationForm() {
         handleSubmit,
         setValue,
         watch,
-        formState: { errors },
+        formState: { errors, isSubmitted },
     } = useForm<RegistrationFormData>({
         resolver: zodResolver(registrationFormSchema),
         defaultValues: {
@@ -42,6 +42,7 @@ export function RegistrationForm() {
             student1_name: "",
             student1_id: "",
             student1_email: "",
+            has_partner: true,
             student2_name: "",
             student2_id: "",
             student2_email: "",
@@ -90,6 +91,7 @@ export function RegistrationForm() {
     };
 
     const isCeStudent = watch("is_ce_student");
+    const hasPartner = watch("has_partner");
     const titleField = locale === "he" ? "title_he" : "title_en";
 
     if (isSuccess) {
@@ -147,10 +149,34 @@ export function RegistrationForm() {
                 </CardContent>
             </Card>
 
+            {/* Solo or pair */}
+            <Card>
+                <CardContent className="pt-6 space-y-3">
+                    <Label>
+                        {t("partnerQuestion")}
+                        <span className="text-destructive ms-1">*</span>
+                    </Label>
+                    <div role="radiogroup" className="grid grid-cols-2 gap-2">
+                        {([true, false] as const).map((value) => (
+                            <Button
+                                key={String(value)}
+                                type="button"
+                                role="radio"
+                                aria-checked={hasPartner === value}
+                                variant={hasPartner === value ? "default" : "outline"}
+                                onClick={() => setValue("has_partner", value, { shouldValidate: isSubmitted })}
+                            >
+                                {value ? t("withPartner") : t("solo")}
+                            </Button>
+                        ))}
+                    </div>
+                </CardContent>
+            </Card>
+
             {/* Student 1 */}
             <Card>
                 <CardHeader>
-                    <CardTitle className="text-xl">סטודנט/ית 1</CardTitle>
+                    <CardTitle className="text-xl">{t("student1Section")}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <FormField label={t("student1Name")} error={errors.student1_name?.message} required>
@@ -165,23 +191,25 @@ export function RegistrationForm() {
                 </CardContent>
             </Card>
 
-            {/* Student 2 (Optional) */}
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-xl">{t("student2Section")}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <FormField label={t("student2Name")}>
-                        <Input {...register("student2_name")} />
-                    </FormField>
-                    <FormField label={t("student2Id")}>
-                        <Input {...register("student2_id")} dir="ltr" />
-                    </FormField>
-                    <FormField label={t("student2Email")} error={errors.student2_email?.message}>
-                        <Input {...register("student2_email")} type="email" dir="ltr" />
-                    </FormField>
-                </CardContent>
-            </Card>
+            {/* Student 2 (only when working with a partner) */}
+            {hasPartner && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-xl">{t("student2Section")}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        <FormField label={t("student2Name")} error={errors.student2_name?.message} required>
+                            <Input {...register("student2_name")} />
+                        </FormField>
+                        <FormField label={t("student2Id")} error={errors.student2_id?.message} required>
+                            <Input {...register("student2_id")} dir="ltr" />
+                        </FormField>
+                        <FormField label={t("student2Email")} error={errors.student2_email?.message} required>
+                            <Input {...register("student2_email")} type="email" dir="ltr" />
+                        </FormField>
+                    </CardContent>
+                </Card>
+            )}
 
             {/* CE Student Confirmation */}
             <Card>

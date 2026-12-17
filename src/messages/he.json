@@ -99,10 +99,14 @@
         "student2Name": "שם סטודנט 2",
         "student2Id": "ת\"ז סטודנט 2",
         "student2Email": "מייל סטודנט 2",
-        "student2Section": "סטודנט/ית 2 (אופציונלי)",
+        "student2Section": "סטודנט/ית 2",
         "isCeStudent": "אני סטודנט.ית בהנדסת מחשבים",
         "successTitle": "ההרשמה נשלחה בהצלחה!",
-        "successMessage": "בקשת ההרשמה שלכם נשלחה לאחראי.ת האקדמי.ת לאישור. תקבלו עדכון במייל."
+        "successMessage": "בקשת ההרשמה שלכם נשלחה לאחראי.ת האקדמי.ת לאישור. תקבלו עדכון במייל.",
+        "partnerQuestion": "האם הפרויקט מבוצע בזוג?",
+        "withPartner": "עם שותף/ה",
+        "solo": "לבד",
+        "student1Section": "סטודנט/ית 1"
     },
     "projectsTable": {
         "title": "פרויקטים מאושרים",

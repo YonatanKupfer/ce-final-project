@@ -28,10 +28,23 @@ export const registrationFormSchema = z.object({
     student1_name: z.string().min(1, "שדה חובה"),
     student1_id: z.string().min(1, "שדה חובה"),
     student1_email: z.string().email("כתובת אימייל לא תקינה"),
+    has_partner: z.boolean(),
     student2_name: z.string(),
     student2_id: z.string(),
     student2_email: z.string(),
     is_ce_student: z.boolean().refine((val) => val === true, "נדרש אישור"),
+}).superRefine((data, ctx) => {
+    // Student 2 fields are required only when the project is done in a pair.
+    if (!data.has_partner) return;
+    if (!data.student2_name.trim()) {
+        ctx.addIssue({ code: "custom", path: ["student2_name"], message: "שדה חובה" });
+    }
+    if (!data.student2_id.trim()) {
+        ctx.addIssue({ code: "custom", path: ["student2_id"], message: "שדה חובה" });
+    }
+    if (!z.string().email().safeParse(data.student2_email.trim()).success) {
+        ctx.addIssue({ code: "custom", path: ["student2_email"], message: "כתובת אימייל לא תקינה" });
+    }
 });
 
 export type RegistrationFormData = z.infer<typeof registrationFormSchema>;

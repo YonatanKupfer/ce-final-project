@@ -99,10 +99,14 @@
         "student2Name": "Student 2 Name",
         "student2Id": "Student 2 ID",
         "student2Email": "Student 2 Email",
-        "student2Section": "Student 2 (Optional)",
+        "student2Section": "Student 2",
         "isCeStudent": "I am a Computer Engineering student",
         "successTitle": "Registration Submitted Successfully!",
-        "successMessage": "Your registration request has been sent to the academic supervisor for approval. You will receive an update by email."
+        "successMessage": "Your registration request has been sent to the academic supervisor for approval. You will receive an update by email.",
+        "partnerQuestion": "Is the project done with a partner?",
+        "withPartner": "With a partner",
+        "solo": "Solo",
+        "student1Section": "Student 1"
     },
     "projectsTable": {
         "title": "Approved Projects",
