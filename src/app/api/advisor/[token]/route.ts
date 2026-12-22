@@ -76,12 +76,17 @@ export async function GET(
         // Every distinct advisor identity in the system — feeds the "pick an
         // existing advisor as judge" picker, regardless of which project
         // they themselves advise.
-        const { data: allProjects } = await supabase
-            .from("projects")
-            .select("academic_supervisor_name, academic_supervisor_email");
+        // Test-year projects are skipped so a dummy project's advisor never
+        // shows up in real advisors' pickers.
+        const [{ data: allProjects }, { data: testYears }] = await Promise.all([
+            supabase.from("projects").select("academic_supervisor_name, academic_supervisor_email, academic_year_id"),
+            supabase.from("academic_years").select("id").eq("is_test", true),
+        ]);
+        const testYearIds = new Set((testYears || []).map((y) => y.id));
         const seen = new Set<string>();
         const knownAdvisors: { name: string; email: string }[] = [];
         for (const p of allProjects || []) {
+            if (p.academic_year_id && testYearIds.has(p.academic_year_id)) continue;
             const emailKey = p.academic_supervisor_email.toLowerCase();
             if (seen.has(emailKey)) continue;
             seen.add(emailKey);

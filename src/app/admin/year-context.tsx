@@ -30,7 +30,7 @@ export function AdminYearProvider({ children }: { children: ReactNode }) {
     const yearSlug = searchParams.get("year");
 
     const refreshYears = useCallback(async () => {
-        const res = await fetch("/api/academic-years");
+        const res = await fetch("/api/academic-years?include_test=1");
         if (res.ok) {
             const data: AcademicYear[] = await res.json();
             setYears(data);

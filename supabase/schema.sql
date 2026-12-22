@@ -136,6 +136,7 @@ CREATE TABLE academic_years (
   label_en TEXT NOT NULL,            -- e.g. '2025-2026'
   label_he TEXT NOT NULL,            -- e.g. 'תשפ"ו'
   is_active BOOLEAN NOT NULL DEFAULT FALSE,
+  is_test BOOLEAN NOT NULL DEFAULT FALSE, -- hidden from the public site; for trying out emails
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

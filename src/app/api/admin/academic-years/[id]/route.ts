@@ -9,6 +9,14 @@ export async function PUT(
     const { id } = await params;
     const supabase = getAdminClient();
 
+    const { data: target } = await supabase.from("academic_years").select("*").eq("id", id).maybeSingle();
+    if (!target) {
+        return NextResponse.json({ error: "שנה אקדמית לא נמצאה" }, { status: 404 });
+    }
+    if (target.is_test) {
+        return NextResponse.json({ error: "לא ניתן להפעיל שנת בדיקות" }, { status: 400 });
+    }
+
     // Step 1: deactivate the currently-active year (if any)
     const { error: clearError } = await supabase
         .from("academic_years")

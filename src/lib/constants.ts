@@ -77,6 +77,8 @@ export interface AcademicYear {
     label_en: string;
     label_he: string;
     is_active: boolean;
+    // Test years are hidden from the public site (see /api/academic-years).
+    is_test?: boolean;
     created_at: string;
 }
 

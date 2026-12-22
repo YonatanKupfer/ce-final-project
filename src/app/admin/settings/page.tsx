@@ -190,6 +190,8 @@ export default function AdminSettingsPage() {
                                 <TableCell>
                                     {year.is_active ? (
                                         <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">פעיל</Badge>
+                                    ) : year.is_test ? (
+                                        <Badge variant="secondary" title="מוסתרת מהאתר הציבורי">שנת בדיקות</Badge>
                                     ) : (
                                         <Badge variant="outline">ארכיון</Badge>
                                     )}
@@ -202,7 +204,7 @@ export default function AdminSettingsPage() {
                                                     size="sm"
                                                     variant="outline"
                                                     onClick={() => handleSetActive(year)}
-                                                    disabled={activating === year.id}
+                                                    disabled={activating === year.id || !!year.is_test}
                                                 >
                                                     {activating === year.id ? "מגדיר..." : "הגדר כפעיל"}
                                                 </Button>
@@ -247,6 +249,8 @@ export default function AdminSettingsPage() {
                                 </div>
                                 {year.is_active ? (
                                     <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">פעיל</Badge>
+                                ) : year.is_test ? (
+                                    <Badge variant="secondary" title="מוסתרת מהאתר הציבורי">שנת בדיקות</Badge>
                                 ) : (
                                     <Badge variant="outline">ארכיון</Badge>
                                 )}
@@ -258,7 +262,7 @@ export default function AdminSettingsPage() {
                                         variant="outline"
                                         className="flex-1"
                                         onClick={() => handleSetActive(year)}
-                                        disabled={activating === year.id}
+                                        disabled={activating === year.id || !!year.is_test}
                                     >
                                         {activating === year.id ? "מגדיר..." : "הגדר כפעיל"}
                                     </Button>
