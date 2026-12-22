@@ -16,11 +16,13 @@ import {
 } from "@/components/advisor-portal-view";
 import {
     TRACK_LIST,
+    PRESENTATION_ROUND_PLURAL_LABELS,
     RUBRIC_TEMPLATE_LABELS,
     RUBRIC_TEMPLATE_ROLES,
     GRADING_ROLE_LABELS,
     isBookTeamObjectivesForm,
     type GradingRole,
+    type PresentationRoundKey,
     type RubricTemplateKey,
     type GradeComponentKey,
 } from "@/lib/constants";
@@ -297,8 +299,9 @@ export function RoundReminders({
 }
 
 // Emails every academic advisor with an approved+staffed project in the
-// year their personal judge-assignment portal link.
+// year their personal judge-assignment portal link, for one round.
 export function SendAdvisorLinksButton({
+    round,
     yearSlug,
     yearLabel,
     adminEmail,
@@ -306,6 +309,7 @@ export function SendAdvisorLinksButton({
     disabled,
     onSent,
 }: {
+    round: PresentationRoundKey;
     yearSlug: string | null;
     yearLabel: string;
     adminEmail: string;
@@ -323,7 +327,7 @@ export function SendAdvisorLinksButton({
             const res = await fetch("/api/admin/grading/advisor-links/send-all", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ year: yearSlug, created_by_email: adminEmail }),
+                body: JSON.stringify({ year: yearSlug, round, created_by_email: adminEmail }),
             });
             const body = await res.json();
             if (!res.ok) throw new Error(body?.error);
@@ -345,16 +349,132 @@ export function SendAdvisorLinksButton({
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent dir="rtl">
                     <DialogHeader>
-                        <DialogTitle>שליחת קישור שיבוץ שופטים לכל האחראים האקדמיים</DialogTitle>
+                        <DialogTitle>שליחת קישור שיבוץ שופטים ל{PRESENTATION_ROUND_PLURAL_LABELS[round]}</DialogTitle>
                     </DialogHeader>
                     <p className="text-sm text-muted-foreground">
                         יישלח מייל ל{advisorCount !== undefined ? `כל ${advisorCount}` : "כל"} האחראים האקדמיים עם פרויקט מאושר
-                        ומאויש בשנה הנבחרת ({yearLabel}), כולל למי שכבר קיבל קישור בעבר. המייל מסביר שיש ללחוץ על
-                        הקישור ולשבץ שופטים לכל פרויקט — השופטים עצמם לא מקבלים מייל בשלב זה.
+                        ומאויש בשנה הנבחרת ({yearLabel}), כולל למי שכבר קיבל קישור בעבר. המייל מבקש לשבץ שופטים
+                        ל{PRESENTATION_ROUND_PLURAL_LABELS[round]} בלבד — השופטים עצמם לא מקבלים מייל בשלב זה.
                     </p>
                     <Button onClick={handleSendAll} disabled={sending} className="w-full">
                         {sending ? "שולח..." : "אישור ושליחה"}
                     </Button>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
+interface JudgeAssignmentStatusData {
+    total_projects: number;
+    assigned_projects: number;
+    advisors: { name: string; email: string; missing: { project_id: string; project_number: number | null; title_he: string }[] }[];
+}
+
+// How many projects already have a judge for the round, which ones don't
+// (by advisor), and a reminder that emails only advisors with something
+// still missing, listing only those projects.
+export function JudgeAssignmentStatus({
+    round,
+    yearSlug,
+    adminEmail,
+}: {
+    round: PresentationRoundKey;
+    yearSlug: string | null;
+    adminEmail: string;
+}) {
+    const [status, setStatus] = useState<JudgeAssignmentStatusData | null>(null);
+    const [open, setOpen] = useState(false);
+    const [sending, setSending] = useState(false);
+
+    const loadStatus = useCallback(async () => {
+        if (!yearSlug) return;
+        try {
+            const res = await fetch(`/api/admin/grading/judge-assignment/${round}?year=${yearSlug}`);
+            setStatus(res.ok ? await res.json() : null);
+        } catch {
+            setStatus(null);
+        }
+    }, [round, yearSlug]);
+
+    useEffect(() => {
+        loadStatus();
+    }, [loadStatus]);
+
+    const handleOpen = () => {
+        setOpen(true);
+        loadStatus();
+    };
+
+    const handleConfirm = async () => {
+        if (!yearSlug) return;
+        setSending(true);
+        try {
+            const res = await fetch(`/api/admin/grading/judge-assignment/${round}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ year: yearSlug, created_by_email: adminEmail }),
+            });
+            const body = await res.json();
+            if (!res.ok) throw new Error(body?.error);
+            toast.success(`נשלחו תזכורות ל-${body.reminded} אחראים${body.failed?.length ? `, ${body.failed.length} נכשלו` : ""}`);
+            setOpen(false);
+        } catch (err) {
+            toast.error(err instanceof Error && err.message ? err.message : "שגיאה בשליחת התזכורות");
+        } finally {
+            setSending(false);
+        }
+    };
+
+    if (!status || status.total_projects === 0) return null;
+
+    const missingCount = status.total_projects - status.assigned_projects;
+
+    return (
+        <>
+            <Button size="sm" variant="ghost" onClick={handleOpen} title="סטטוס שיבוץ שופטים">
+                <Badge variant={missingCount === 0 ? "default" : "outline"}>
+                    {status.assigned_projects}/{status.total_projects} פרויקטים עם שופטים
+                </Badge>
+            </Button>
+            {status.advisors.length > 0 && (
+                <Button size="sm" variant="outline" onClick={handleOpen}>
+                    🔔 תזכורת ({status.advisors.length})
+                </Button>
+            )}
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent dir="rtl" className="w-[calc(100vw-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>שיבוץ שופטים ל{PRESENTATION_ROUND_PLURAL_LABELS[round]} — פרויקטים ללא שופטים</DialogTitle>
+                    </DialogHeader>
+                    {missingCount === 0 ? (
+                        <p className="text-sm text-muted-foreground">לכל הפרויקטים כבר שובצו שופטים.</p>
+                    ) : (
+                        <div className="space-y-3">
+                            <p className="text-sm text-muted-foreground">
+                                שובצו שופטים ל-{status.assigned_projects} מתוך {status.total_projects} פרויקטים. התזכורת תישלח רק
+                                לאחראים שבטבלה, ובכל מייל יופיעו רק הפרויקטים שלהם שעדיין חסר בהם שיבוץ, עם הקישור לשיבוץ.
+                            </p>
+                            <div className="rounded-lg border divide-y">
+                                {status.advisors.map((a) => (
+                                    <div key={a.email} className="px-3 py-2 text-sm space-y-1">
+                                        <div>
+                                            <span className="font-medium">{a.name}</span>
+                                            <span className="text-muted-foreground" dir="ltr"> · {a.email}</span>
+                                        </div>
+                                        <ul className="text-muted-foreground space-y-0.5">
+                                            {a.missing.map((p) => (
+                                                <li key={p.project_id}>{p.project_number ? `#${p.project_number} ` : ""}{p.title_he}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ))}
+                            </div>
+                            <Button onClick={handleConfirm} disabled={sending} className="w-full">
+                                {sending ? "שולח..." : `שליחת תזכורת ל-${status.advisors.length} אחראים (${missingCount} פרויקטים)`}
+                            </Button>
+                        </div>
+                    )}
                 </DialogContent>
             </Dialog>
         </>
@@ -395,13 +515,18 @@ function samplePortalData(): AdvisorPortalData {
 // ever saved or emailed.
 export function FormPreviewButton({
     kind,
+    round,
     weights,
 }: {
     kind: PreviewKind;
+    // advisor_portal only: which round's portal to show.
+    round?: PresentationRoundKey;
     weights: Partial<Record<GradeComponentKey, number>>;
 }) {
     const [open, setOpen] = useState(false);
-    const title = kind === "advisor_portal" ? "עמוד שיבוץ שופטים (אחראי.ת אקדמי.ת)" : RUBRIC_TEMPLATE_LABELS[kind];
+    const title = kind === "advisor_portal"
+        ? `עמוד שיבוץ שופטים${round ? ` ל${PRESENTATION_ROUND_PLURAL_LABELS[round]}` : ""} (אחראי.ת אקדמי.ת)`
+        : RUBRIC_TEMPLATE_LABELS[kind];
 
     return (
         <>
@@ -416,7 +541,7 @@ export function FormPreviewButton({
                     <p className="text-sm rounded-md border border-dashed bg-muted/40 px-3 py-2 text-muted-foreground">
                         כך ייראה העמוד לנמען, עם נתונים לדוגמה. ניתן לנסות את הטופס — שום דבר לא יישמר ולא יישלח.
                     </p>
-                    {open && (kind === "advisor_portal" ? <AdvisorPortalPreview /> : <GradeFormPreview templateKey={kind} weights={weights} />)}
+                    {open && (kind === "advisor_portal" ? <AdvisorPortalPreview round={round} /> : <GradeFormPreview templateKey={kind} weights={weights} />)}
                 </DialogContent>
             </Dialog>
         </>
@@ -483,7 +608,7 @@ function GradeFormPreview({
     );
 }
 
-function AdvisorPortalPreview() {
+function AdvisorPortalPreview({ round }: { round?: PresentationRoundKey }) {
     const [data, setData] = useState<AdvisorPortalData>(samplePortalData);
 
     const updateRounds = (projectId: string, update: (rounds: AdvisorPortalProject["rounds"]) => AdvisorPortalProject["rounds"]) =>
@@ -516,5 +641,5 @@ function AdvisorPortalPreview() {
         },
     };
 
-    return <AdvisorPortalView data={data} actions={actions} />;
+    return <AdvisorPortalView data={data} actions={actions} rounds={round ? [round] : undefined} />;
 }

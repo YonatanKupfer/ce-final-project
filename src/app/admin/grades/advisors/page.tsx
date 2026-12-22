@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,6 +10,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "sonner";
 import { useAdminYear } from "@/app/admin/year-context";
 import { SendAdvisorLinksButton, FormPreviewButton } from "@/app/admin/grades/grading-actions";
+import {
+    PRESENTATION_ROUND_KEYS,
+    PRESENTATION_ROUND_PLURAL_LABELS,
+    RUBRIC_TEMPLATE_LABELS,
+    advisorPortalPath,
+    isPresentationRoundKey,
+    type PresentationRoundKey,
+} from "@/lib/constants";
 
 const DEV_ADMIN = process.env.NEXT_PUBLIC_DEV_ADMIN === "true";
 
@@ -26,6 +35,10 @@ export default function AdvisorLinksPage() {
     const [advisors, setAdvisors] = useState<AdvisorRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [busyEmail, setBusyEmail] = useState<string | null>(null);
+    // Mid and final judges are requested separately, so every send/copy on
+    // this page is for the round picked here.
+    const roundParam = useSearchParams().get("round");
+    const [round, setRound] = useState<PresentationRoundKey>(isPresentationRoundKey(roundParam) ? roundParam : "mid_presentation");
 
     useEffect(() => {
         if (DEV_ADMIN) {
@@ -68,7 +81,7 @@ export default function AdvisorLinksPage() {
             });
             if (!res.ok) throw new Error();
             const body = await res.json();
-            const url = `${window.location.origin}/advisor/${body.link.token}`;
+            const url = `${window.location.origin}${advisorPortalPath(body.link.token, round)}`;
             await navigator.clipboard.writeText(url);
             toast.success("הקישור נוצר והועתק");
             loadAdvisors();
@@ -80,7 +93,7 @@ export default function AdvisorLinksPage() {
     };
 
     const handleCopyLink = async (link: { token: string }) => {
-        const url = `${window.location.origin}/advisor/${link.token}`;
+        const url = `${window.location.origin}${advisorPortalPath(link.token, round)}`;
         await navigator.clipboard.writeText(url);
         toast.success("הקישור הועתק");
     };
@@ -88,7 +101,11 @@ export default function AdvisorLinksPage() {
     const handleSend = async (link: { id: string }, email: string) => {
         setBusyEmail(email);
         try {
-            const res = await fetch(`/api/admin/grading/advisor-links/${link.id}/send`, { method: "POST" });
+            const res = await fetch(`/api/admin/grading/advisor-links/${link.id}/send`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ round }),
+            });
             if (!res.ok) throw new Error();
             toast.success("הקישור נשלח במייל");
         } catch {
@@ -104,11 +121,20 @@ export default function AdvisorLinksPage() {
                 <div>
                     <h1 className="text-2xl font-bold">קישורי אחראים אקדמיים</h1>
                     <p className="text-sm text-muted-foreground">
-                        כל קישור מאפשר לאחראי.ת האקדמי.ת לשבץ שופט/ת לכל אחד מהפרויקטים שבאחריותו/ה, למצגת האמצע ולמצגת הסיום.
+                        כל קישור מאפשר לאחראי.ת האקדמי.ת לשבץ שופט/ת לכל אחד מהפרויקטים שבאחריותו/ה. השיבוץ למצגות
+                        האמצע ולמצגות הסיום נשלח בנפרד — יש לבחור סבב:
                     </p>
+                    <div className="flex items-center gap-2 mt-2">
+                        {PRESENTATION_ROUND_KEYS.map((r) => (
+                            <Button key={r} size="sm" variant={r === round ? "default" : "outline"} onClick={() => setRound(r)}>
+                                {RUBRIC_TEMPLATE_LABELS[r]}
+                            </Button>
+                        ))}
+                    </div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                     <SendAdvisorLinksButton
+                        round={round}
                         yearSlug={selectedYear?.slug ?? null}
                         yearLabel={selectedYear?.label_he ?? ""}
                         adminEmail={adminEmail}
@@ -116,7 +142,7 @@ export default function AdvisorLinksPage() {
                         disabled={loading || advisors.length === 0}
                         onSent={loadAdvisors}
                     />
-                    <FormPreviewButton kind="advisor_portal" weights={{}} />
+                    <FormPreviewButton kind="advisor_portal" round={round} weights={{}} />
                 </div>
             </div>
 
@@ -146,7 +172,7 @@ export default function AdvisorLinksPage() {
                                             {advisor.link ? (
                                                 <>
                                                     <Button size="sm" variant="outline" onClick={() => handleCopyLink(advisor.link!)}>
-                                                        העתקת קישור
+                                                        העתקת קישור ל{PRESENTATION_ROUND_PLURAL_LABELS[round]}
                                                     </Button>
                                                     <Button
                                                         size="sm"
@@ -154,7 +180,7 @@ export default function AdvisorLinksPage() {
                                                         disabled={busyEmail === advisor.email}
                                                         onClick={() => handleSend(advisor.link!, advisor.email)}
                                                     >
-                                                        שליחה במייל
+                                                        שליחה במייל ({RUBRIC_TEMPLATE_LABELS[round]})
                                                     </Button>
                                                 </>
                                             ) : (

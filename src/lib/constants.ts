@@ -181,6 +181,23 @@ export const RUBRIC_TEMPLATE_LABELS: Record<RubricTemplateKey, string> = {
     book_team_objectives: "ספר פרויקט, עבודת צוות ועמידה ביעדים",
 };
 
+// "שיבוץ שופטים ל..." phrasing for each presentation round — judge
+// assignment is requested separately per round, since the final round's
+// judges usually aren't known yet at mid-presentation time.
+export const PRESENTATION_ROUND_PLURAL_LABELS: Record<PresentationRoundKey, string> = {
+    mid_presentation: "מצגות האמצע",
+    final_presentation: "מצגות הסיום",
+};
+
+export function isPresentationRoundKey(key: unknown): key is PresentationRoundKey {
+    return typeof key === "string" && (PRESENTATION_ROUND_KEYS as readonly string[]).includes(key);
+}
+
+// The advisor's judge-assignment portal, scoped to one round.
+export function advisorPortalPath(token: string, round: PresentationRoundKey) {
+    return `/advisor/${token}?round=${round}`;
+}
+
 export type GradingRole = "judge" | "academic_advisor";
 export type GradingInviteStatus = "pending" | "submitted";
 

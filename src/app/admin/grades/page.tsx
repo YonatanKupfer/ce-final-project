@@ -17,16 +17,24 @@ import { toast } from "sonner";
 import { InviteScoreForm } from "@/components/score-fields-form";
 import { useAdminYear } from "@/app/admin/year-context";
 import { formatDateTime } from "@/lib/utils";
-import { SendRoundButton, SendAdvisorLinksButton, FormPreviewButton, RoundReminders } from "@/app/admin/grades/grading-actions";
+import {
+    SendRoundButton,
+    SendAdvisorLinksButton,
+    FormPreviewButton,
+    RoundReminders,
+    JudgeAssignmentStatus,
+} from "@/app/admin/grades/grading-actions";
 import {
     GRADE_COMPONENT_DEFAULTS,
     RUBRIC_TEMPLATE_KEYS,
     RUBRIC_TEMPLATE_LABELS,
+    PRESENTATION_ROUND_PLURAL_LABELS,
     RUBRIC_TEMPLATE_ROLES,
     GRADING_ROLE_LABELS,
     isBookTeamObjectivesForm,
     type GradingInvite,
     type GradingRole,
+    type PresentationRoundKey,
     type RubricTemplateKey,
     type GradeComponentKey,
 } from "@/lib/constants";
@@ -156,33 +164,44 @@ export default function AdminGradesPage() {
                     <CardTitle className="text-lg">שליחת טפסים — לפי סדר</CardTitle>
                 </CardHeader>
                 <CardContent className="divide-y">
-                    <WorkflowStep
-                        number={1}
-                        title="שיבוץ שופטים (לפני המצגות)"
-                        description="כל אחראי.ת אקדמי.ת מקבל/ת מייל עם קישור אישי לעמוד שבו משבצים שופטים לכל אחד מהפרויקטים שבאחריותו/ה, למצגת האמצע ולמצגת הסיום. השופטים עצמם לא מקבלים מייל בשלב זה."
-                    >
-                        <SendAdvisorLinksButton
-                            yearSlug={selectedYear?.slug ?? null}
-                            yearLabel={selectedYear?.label_he ?? ""}
-                            adminEmail={adminEmail}
-                        />
-                        <FormPreviewButton kind="advisor_portal" weights={weights} />
-                        <Link href="/admin/grades/advisors">
-                            <Button size="sm" variant="ghost">🔗 ניהול קישורים פרטני</Button>
-                        </Link>
-                    </WorkflowStep>
-                    {RUBRIC_TEMPLATE_KEYS.map((key, i) => (
-                        <WorkflowStep key={key} number={i + 2} title={RUBRIC_TEMPLATE_LABELS[key]} description={STEP_DESCRIPTIONS[key]}>
-                            <SendRoundButton
-                                templateKey={key}
-                                yearSlug={selectedYear?.slug ?? null}
-                                adminEmail={adminEmail}
-                                onSent={() => { loadSummary(); setRoundStatusVersion((v) => v + 1); }}
-                            />
-                            <RoundReminders templateKey={key} yearSlug={selectedYear?.slug ?? null} refreshKey={roundStatusVersion} />
-                            <FormPreviewButton kind={key} weights={weights} />
-                        </WorkflowStep>
-                    ))}
+                    {WORKFLOW.map((step, i) =>
+                        step.kind === "assign_judges" ? (
+                            <WorkflowStep
+                                key={`assign-${step.round}`}
+                                number={i + 1}
+                                title={`שיבוץ שופטים ל${PRESENTATION_ROUND_PLURAL_LABELS[step.round]}`}
+                                description={ASSIGN_STEP_DESCRIPTIONS[step.round]}
+                            >
+                                <SendAdvisorLinksButton
+                                    round={step.round}
+                                    yearSlug={selectedYear?.slug ?? null}
+                                    yearLabel={selectedYear?.label_he ?? ""}
+                                    adminEmail={adminEmail}
+                                />
+                                <JudgeAssignmentStatus round={step.round} yearSlug={selectedYear?.slug ?? null} adminEmail={adminEmail} />
+                                <FormPreviewButton kind="advisor_portal" round={step.round} weights={weights} />
+                                <Link href={`/admin/grades/advisors?round=${step.round}${selectedYear ? `&year=${selectedYear.slug}` : ""}`}>
+                                    <Button size="sm" variant="ghost">🔗 ניהול קישורים פרטני</Button>
+                                </Link>
+                            </WorkflowStep>
+                        ) : (
+                            <WorkflowStep
+                                key={step.form}
+                                number={i + 1}
+                                title={RUBRIC_TEMPLATE_LABELS[step.form]}
+                                description={STEP_DESCRIPTIONS[step.form]}
+                            >
+                                <SendRoundButton
+                                    templateKey={step.form}
+                                    yearSlug={selectedYear?.slug ?? null}
+                                    adminEmail={adminEmail}
+                                    onSent={() => { loadSummary(); setRoundStatusVersion((v) => v + 1); }}
+                                />
+                                <RoundReminders templateKey={step.form} yearSlug={selectedYear?.slug ?? null} refreshKey={roundStatusVersion} />
+                                <FormPreviewButton kind={step.form} weights={weights} />
+                            </WorkflowStep>
+                        )
+                    )}
                 </CardContent>
             </Card>
 
@@ -232,8 +251,13 @@ export default function AdminGradesPage() {
                                         )}
                                     </TableCell>
                                     <TableCell>
-                                        <Button size="sm" variant="ghost" onClick={() => setSelectedProjectId(row.project_id)}>
-                                            פרטים
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            title="פירוט הציון, שיבוץ/הסרת שופטים, הזנת ציון ידנית ותזכורת אישית"
+                                            onClick={() => setSelectedProjectId(row.project_id)}
+                                        >
+                                            ניהול ציון ושופטים
                                         </Button>
                                     </TableCell>
                                 </TableRow>
@@ -253,6 +277,21 @@ export default function AdminGradesPage() {
         </div>
     );
 }
+
+// Judge assignment is requested separately right before each round's
+// grading step — final-round judges usually aren't known at mid time.
+const WORKFLOW: ({ kind: "assign_judges"; round: PresentationRoundKey } | { kind: "form"; form: RubricTemplateKey })[] = [
+    { kind: "assign_judges", round: "mid_presentation" },
+    { kind: "form", form: "mid_presentation" },
+    { kind: "assign_judges", round: "final_presentation" },
+    { kind: "form", form: "final_presentation" },
+    { kind: "form", form: "book_team_objectives" },
+];
+
+const ASSIGN_STEP_DESCRIPTIONS: Record<PresentationRoundKey, string> = {
+    mid_presentation: "לפני מצגות האמצע: כל אחראי.ת אקדמי.ת מקבל/ת מייל עם קישור אישי לשיבוץ שופטים למצגות האמצע של הפרויקטים שבאחריותו/ה. השופטים עצמם לא מקבלים מייל בשלב זה.",
+    final_presentation: "לפני מצגות הסיום: אותו קישור אישי, הפעם לשיבוץ שופטים למצגות הסיום בלבד. השופטים עצמם לא מקבלים מייל בשלב זה.",
+};
 
 const STEP_DESCRIPTIONS: Record<RubricTemplateKey, string> = {
     mid_presentation: "אחרי מצגות האמצע: נשלח קישור לטופס ציון (ציון אחד, 1-100) לאחראי.ת האקדמי.ת של כל פרויקט ולכל שופט/ת ששובץ/ה. ניתן ללחוץ שוב בהמשך (למשל אחרי ששובצו שופטים נוספים) — יישלחו רק הקישורים שטרם נשלחו, ללא מיילים כפולים.",

@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase";
 import { sendEmail, advisorPortalEmail } from "@/lib/email";
+import { PRESENTATION_ROUND_PLURAL_LABELS, advisorPortalPath, isPresentationRoundKey } from "@/lib/constants";
+import { getOrCreateAdvisorLinkToken } from "@/lib/grading-server";
 
 // The one global "distribute links to every academic advisor" action:
 // for every distinct advisor with at least one approved+staffed project in
-// the given year, get-or-create their persistent portal link and email it.
+// the given year, get-or-create their persistent portal link and email it,
+// scoped to one presentation round (mid and final are requested separately).
 // Resending to an advisor who already has a link is intentional (mirrors
 // the single-advisor "שליחה במייל" resend button) — there's no sent-state
 // to dedupe against here, unlike grading_invites.invite_sent_at.
@@ -12,6 +15,10 @@ export async function POST(request: NextRequest) {
     try {
         const body = await request.json().catch(() => ({}));
         const yearSlug: string | undefined = body?.year;
+        const round = body?.round;
+        if (!isPresentationRoundKey(round)) {
+            return NextResponse.json({ error: "יש לבחור סבב (מצגת אמצע/סיום)" }, { status: 400 });
+        }
         const createdByEmail: string | undefined = body?.created_by_email;
         if (!createdByEmail) {
             return NextResponse.json({ error: "created_by_email is required" }, { status: 400 });
@@ -47,30 +54,14 @@ export async function POST(request: NextRequest) {
 
         for (const advisor of advisors) {
             try {
-                const { data: existing } = await supabase
-                    .from("advisor_links")
-                    .select("token")
-                    .ilike("academic_supervisor_email", advisor.email)
-                    .maybeSingle();
-
-                const token = existing?.token ?? (
-                    await supabase
-                        .from("advisor_links")
-                        .insert({
-                            academic_supervisor_email: advisor.email,
-                            academic_supervisor_name: advisor.name,
-                            created_by_email: createdByEmail,
-                        })
-                        .select("token")
-                        .single()
-                ).data?.token;
+                const token = await getOrCreateAdvisorLinkToken(supabase, advisor, createdByEmail);
 
                 if (!token) throw new Error("לא ניתן היה ליצור קישור");
 
-                const portalLink = `${appUrl}/advisor/${token}`;
+                const portalLink = `${appUrl}${advisorPortalPath(token, round)}`;
                 await sendEmail({
                     to: advisor.email,
-                    ...advisorPortalEmail(advisor.name, portalLink),
+                    ...advisorPortalEmail(advisor.name, portalLink, PRESENTATION_ROUND_PLURAL_LABELS[round]),
                 });
                 sent += 1;
             } catch (err) {

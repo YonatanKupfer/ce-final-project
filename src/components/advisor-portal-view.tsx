@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button";
 import { AdvisorPicker } from "@/components/advisor-picker";
 import { toast } from "sonner";
 import { formatDateTime } from "@/lib/utils";
-import { PRESENTATION_ROUND_KEYS, RUBRIC_TEMPLATE_LABELS, type PresentationRoundKey } from "@/lib/constants";
+import {
+    PRESENTATION_ROUND_KEYS,
+    PRESENTATION_ROUND_PLURAL_LABELS,
+    RUBRIC_TEMPLATE_LABELS,
+    type PresentationRoundKey,
+} from "@/lib/constants";
 
 export interface JudgeEntry {
     id: string;
@@ -40,25 +45,50 @@ export interface AdvisorPortalActions {
     removeJudge: (projectId: string, judge: JudgeEntry) => Promise<void>;
 }
 
-export function AdvisorPortalView({ data, actions }: { data: AdvisorPortalData; actions: AdvisorPortalActions }) {
+// `rounds` is the round(s) this link asks for — normally a single round,
+// since mid and final judges are requested at different times. Links sent
+// before the split carry no round and show both.
+export function AdvisorPortalView({
+    data,
+    actions,
+    rounds = PRESENTATION_ROUND_KEYS,
+}: {
+    data: AdvisorPortalData;
+    actions: AdvisorPortalActions;
+    rounds?: readonly PresentationRoundKey[];
+}) {
+    const single = rounds.length === 1 ? rounds[0] : null;
+    const assignedCount = data.projects.filter((p) => rounds.every((r) => p.rounds[r].judges.length > 0)).length;
+
     return (
         <div className="space-y-4">
             <div className="space-y-2">
-                <h1 className="text-2xl font-bold">שיבוץ שופטים</h1>
+                <h1 className="text-2xl font-bold">
+                    שיבוץ שופטים{single ? ` ל${PRESENTATION_ROUND_PLURAL_LABELS[single]}` : ""}
+                </h1>
                 <p className="text-sm text-muted-foreground">שלום {data.advisor.name},</p>
                 <Card className="bg-muted/40">
                     <CardContent className="py-4 text-sm space-y-1">
                         <p className="font-medium">מה צריך לעשות?</p>
                         <ol className="list-decimal pr-5 space-y-1 text-muted-foreground">
-                            <li>לכל פרויקט שבאחריותך מופיע אזור נפרד למצגת האמצע ולמצגת הסיום.</li>
-                            <li>בכל אזור, לבחור שופט/ת מהרשימה (או &quot;אחר&quot; להזנת שם ואימייל) וללחוץ &quot;הוספת שופט/ת&quot;.</li>
-                            <li>השיבוץ נשמר מיד — אין צורך בשליחה נוספת. ניתן לחזור לעמוד זה בכל עת כדי לעדכן.</li>
+                            <li>
+                                {single
+                                    ? "לכל פרויקט שבאחריותך, לבחור שופט/ת מהרשימה (או \"אחר\" להזנת שם ואימייל) וללחוץ \"הוספת שופט/ת\"."
+                                    : "לכל פרויקט שבאחריותך מופיע אזור נפרד למצגת האמצע ולמצגת הסיום. בכל אזור, לבחור שופט/ת מהרשימה (או \"אחר\" להזנת שם ואימייל) וללחוץ \"הוספת שופט/ת\"."}
+                            </li>
+                            <li>השיבוץ נשמר מיד — אין צורך בשליחה נוספת.</li>
+                            <li>אין צורך לשבץ לכל הפרויקטים בבת אחת — ניתן לחזור לעמוד זה בכל עת כדי להוסיף או לעדכן.</li>
                         </ol>
                         <p className="text-muted-foreground pt-1">
-                            השופטים לא מקבלים מייל בשלב זה — לאחר כל מצגת, צוות הקורס ישלח להם קישור למתן ציון.
+                            השופטים לא מקבלים מייל בשלב זה — לאחר המצגת, צוות הקורס ישלח להם קישור למתן ציון.
                         </p>
                     </CardContent>
                 </Card>
+                {data.projects.length > 0 && (
+                    <p className="text-sm font-medium">
+                        שובצו שופטים ל-{assignedCount} מתוך {data.projects.length} פרויקטים
+                    </p>
+                )}
             </div>
 
             {data.projects.length === 0 ? (
@@ -67,7 +97,7 @@ export function AdvisorPortalView({ data, actions }: { data: AdvisorPortalData; 
                 </Card>
             ) : (
                 data.projects.map((project) => (
-                    <ProjectCard key={project.id} project={project} knownAdvisors={data.knownAdvisors} actions={actions} />
+                    <ProjectCard key={project.id} project={project} rounds={rounds} knownAdvisors={data.knownAdvisors} actions={actions} />
                 ))
             )}
         </div>
@@ -76,10 +106,12 @@ export function AdvisorPortalView({ data, actions }: { data: AdvisorPortalData; 
 
 function ProjectCard({
     project,
+    rounds,
     knownAdvisors,
     actions,
 }: {
     project: AdvisorPortalProject;
+    rounds: readonly PresentationRoundKey[];
     knownAdvisors: { name: string; email: string }[];
     actions: AdvisorPortalActions;
 }) {
@@ -93,10 +125,11 @@ function ProjectCard({
                 <p className="text-sm text-muted-foreground" dir="ltr">{project.title_en}</p>
             </CardHeader>
             <CardContent className="space-y-4">
-                {PRESENTATION_ROUND_KEYS.map((round) => (
+                {rounds.map((round) => (
                     <RoundSection
                         key={round}
                         round={round}
+                        showTitle={rounds.length > 1}
                         projectId={project.id}
                         judges={project.rounds[round].judges}
                         knownAdvisors={knownAdvisors}
@@ -110,12 +143,14 @@ function ProjectCard({
 
 function RoundSection({
     round,
+    showTitle,
     projectId,
     judges,
     knownAdvisors,
     actions,
 }: {
     round: PresentationRoundKey;
+    showTitle: boolean;
     projectId: string;
     judges: JudgeEntry[];
     knownAdvisors: { name: string; email: string }[];
@@ -154,7 +189,7 @@ function RoundSection({
 
     return (
         <div className="border rounded-lg p-3 space-y-2">
-            <h3 className="text-sm font-semibold">{RUBRIC_TEMPLATE_LABELS[round]}</h3>
+            {showTitle && <h3 className="text-sm font-semibold">{RUBRIC_TEMPLATE_LABELS[round]}</h3>}
             {judges.length === 0 ? (
                 <p className="text-sm text-muted-foreground">טרם שובצו שופטים.</p>
             ) : (

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase";
 import { sendEmail, advisorPortalEmail } from "@/lib/email";
+import { PRESENTATION_ROUND_PLURAL_LABELS, advisorPortalPath, isPresentationRoundKey } from "@/lib/constants";
 
-// Convenience resend button — emails the advisor their own portal link.
+// Convenience resend button — emails the advisor their own portal link,
+// scoped to one presentation round.
 // No DB state to track here (unlike grading_invites.invite_sent_at); it's
 // fine to send this as many times as the admin likes.
 export async function POST(
@@ -11,6 +13,11 @@ export async function POST(
 ) {
     try {
         const { id } = await params;
+        const body = await request.json().catch(() => ({}));
+        const round = body?.round;
+        if (!isPresentationRoundKey(round)) {
+            return NextResponse.json({ error: "יש לבחור סבב (מצגת אמצע/סיום)" }, { status: 400 });
+        }
         const supabase = getAdminClient();
 
         const { data: link } = await supabase
@@ -23,11 +30,11 @@ export async function POST(
         }
 
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-        const portalLink = `${appUrl}/advisor/${link.token}`;
+        const portalLink = `${appUrl}${advisorPortalPath(link.token, round)}`;
 
         await sendEmail({
             to: link.academic_supervisor_email,
-            ...advisorPortalEmail(link.academic_supervisor_name, portalLink),
+            ...advisorPortalEmail(link.academic_supervisor_name, portalLink, PRESENTATION_ROUND_PLURAL_LABELS[round]),
         });
 
         return NextResponse.json({ success: true });

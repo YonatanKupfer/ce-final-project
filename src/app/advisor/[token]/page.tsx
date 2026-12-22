@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
@@ -10,10 +10,13 @@ import {
     type AdvisorPortalActions,
     type AdvisorPortalData,
 } from "@/components/advisor-portal-view";
+import { PRESENTATION_ROUND_KEYS, isPresentationRoundKey } from "@/lib/constants";
 
 export default function AdvisorPortalPage() {
     const params = useParams();
     const token = params.token as string;
+    const roundParam = useSearchParams().get("round");
+    const rounds = isPresentationRoundKey(roundParam) ? [roundParam] : PRESENTATION_ROUND_KEYS;
 
     const [data, setData] = useState<AdvisorPortalData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -90,7 +93,7 @@ export default function AdvisorPortalPage() {
         <html lang="he" dir="rtl" className="h-full">
             <body className="min-h-full bg-background text-foreground p-4">
                 <div className="max-w-3xl w-full mx-auto my-8">
-                    <AdvisorPortalView data={data} actions={actions} />
+                    <AdvisorPortalView data={data} actions={actions} rounds={rounds} />
                 </div>
                 <Toaster position="bottom-left" richColors />
             </body>
