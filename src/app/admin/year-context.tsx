@@ -18,6 +18,14 @@ const AdminYearContext = createContext<AdminYearContextValue>({
     refreshYears: async () => {},
 });
 
+const YEAR_STORAGE_KEY = "admin-selected-year";
+
+// null on failure, so a failed refresh keeps the years already loaded.
+async function fetchYears(): Promise<AcademicYear[] | null> {
+    const res = await fetch("/api/academic-years?include_test=1");
+    return res.ok ? res.json() : null;
+}
+
 export function useAdminYear() {
     return useContext(AdminYearContext);
 }
@@ -30,28 +38,38 @@ export function AdminYearProvider({ children }: { children: ReactNode }) {
     const yearSlug = searchParams.get("year");
 
     const refreshYears = useCallback(async () => {
-        const res = await fetch("/api/academic-years?include_test=1");
-        if (res.ok) {
-            const data: AcademicYear[] = await res.json();
-            setYears(data);
-        }
+        const data = await fetchYears();
+        if (data) setYears(data);
     }, []);
 
     useEffect(() => {
-        refreshYears();
-    }, [refreshYears]);
+        let cancelled = false;
+        fetchYears().then((data) => {
+            if (data && !cancelled) setYears(data);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
-    // Once years are loaded, default the URL to the active year if no ?year param
+    // Once years are loaded, fill in a missing ?year param: the year last
+    // picked in this tab if there is one (so any link that drops the param
+    // keeps the admin on their chosen year), else the active year.
     useEffect(() => {
         if (years.length > 0 && !yearSlug) {
-            const active = years.find((y) => y.is_active);
-            if (active) {
+            const remembered = sessionStorage.getItem(YEAR_STORAGE_KEY);
+            const fallback = years.find((y) => y.slug === remembered) ?? years.find((y) => y.is_active);
+            if (fallback) {
                 const params = new URLSearchParams(searchParams.toString());
-                params.set("year", active.slug);
+                params.set("year", fallback.slug);
                 router.replace(`${pathname}?${params.toString()}`);
             }
         }
     }, [years, yearSlug, pathname, searchParams, router]);
+
+    useEffect(() => {
+        if (yearSlug) sessionStorage.setItem(YEAR_STORAGE_KEY, yearSlug);
+    }, [yearSlug]);
 
     const selectedYear = years.find((y) => y.slug === yearSlug) ?? years.find((y) => y.is_active) ?? null;
 

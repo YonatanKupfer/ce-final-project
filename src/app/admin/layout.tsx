@@ -57,7 +57,7 @@ function YearSwitcher() {
                             : <span className="text-muted-foreground">בחרו שנה</span>}
                     </span>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="w-auto min-w-(--anchor-width)">
                     {years.map((y) => (
                         <SelectItem key={y.id} value={y.slug}>
                             {y.label_he} — {y.label_en}{y.is_active ? " ✓" : ""}
@@ -66,6 +66,29 @@ function YearSwitcher() {
                 </SelectContent>
             </Select>
         </div>
+    );
+}
+
+// Nav links keep the selected year, so moving between sections never
+// jumps back to the active year.
+function AdminNav({ className }: { className?: string }) {
+    const { selectedYear } = useAdminYear();
+    const pathname = usePathname();
+    return (
+        <nav className={className}>
+            {NAV_ITEMS.map((item) => {
+                const isCurrent = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const href = selectedYear ? `${item.href}?year=${selectedYear.slug}` : item.href;
+                return (
+                    <Link key={item.href} href={href}>
+                        <Button variant={isCurrent ? "secondary" : "ghost"} className="w-full justify-start gap-2">
+                            <span>{item.icon}</span>
+                            {item.label}
+                        </Button>
+                    </Link>
+                );
+            })}
+        </nav>
     );
 }
 
@@ -85,7 +108,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             ? null
             : "חסרה הגדרת Supabase בסביבה המקומית."
     );
-    const pathname = usePathname();
     const supabase = createSupabaseBrowserClient();
 
     useEffect(() => {
@@ -314,19 +336,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         </div>
                         <Separator className="mb-4" />
                         <YearSwitcher />
-                        <nav className="space-y-1 flex-1">
-                            {NAV_ITEMS.map((item) => (
-                                <Link key={item.href} href={item.href}>
-                                    <Button
-                                        variant={pathname === item.href ? "secondary" : "ghost"}
-                                        className="w-full justify-start gap-2"
-                                    >
-                                        <span>{item.icon}</span>
-                                        {item.label}
-                                    </Button>
-                                </Link>
-                            ))}
-                        </nav>
+                        <AdminNav className="space-y-1 flex-1" />
                         <Separator className="mb-4" />
                         <div className="space-y-2">
                             <Link href="/he">
@@ -355,19 +365,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                     <p className="text-sm text-muted-foreground truncate mb-4 mt-2">{user.email}</p>
                                     <Separator className="mb-4" />
                                     <YearSwitcher />
-                                    <nav className="space-y-1">
-                                        {NAV_ITEMS.map((item) => (
-                                            <Link key={item.href} href={item.href}>
-                                                <Button
-                                                    variant={pathname === item.href ? "secondary" : "ghost"}
-                                                    className="w-full justify-start gap-2"
-                                                >
-                                                    <span>{item.icon}</span>
-                                                    {item.label}
-                                                </Button>
-                                            </Link>
-                                        ))}
-                                    </nav>
+                                    <AdminNav className="space-y-1" />
                                     <Separator className="my-4" />
                                     <div className="space-y-2">
                                         <Link href="/he">
