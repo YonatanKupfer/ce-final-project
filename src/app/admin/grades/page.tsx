@@ -8,7 +8,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -46,7 +45,7 @@ interface SummaryRow {
     project_number: number | null;
     title_he: string;
     title_en: string;
-    prep_report_submitted: boolean;
+    prep_report_score: number | null;
     students: string[];
     component_scores: Partial<Record<GradeComponentKey, number>>;
     complete: boolean;
@@ -104,9 +103,11 @@ export default function AdminGradesPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const loadSummary = useCallback(async () => {
+    // Refreshes after an edit (showSkeleton = false) keep the table on
+    // screen, so focus isn't lost while typing scores row after row.
+    const loadSummary = useCallback(async (showSkeleton = false) => {
         if (!selectedYear) return;
-        setLoading(true);
+        if (showSkeleton) setLoading(true);
         try {
             const res = await fetch(`/api/admin/grading/summary?year=${selectedYear.slug}`);
             const body = await res.json();
@@ -118,7 +119,7 @@ export default function AdminGradesPage() {
     }, [selectedYear]);
 
     useEffect(() => {
-        loadSummary();
+        loadSummary(true);
     }, [loadSummary]);
 
     const filtered = rows.filter((r) => {
@@ -132,20 +133,6 @@ export default function AdminGradesPage() {
     });
 
     const selectedRow = rows.find((r) => r.project_id === selectedProjectId) || null;
-
-    const handleTogglePrep = async (row: SummaryRow, checked: boolean) => {
-        try {
-            const res = await fetch(`/api/admin/projects/${row.project_id}/grading/prep-report`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ submitted: checked }),
-            });
-            if (!res.ok) throw new Error();
-            loadSummary();
-        } catch {
-            toast.error('שגיאה בעדכון דו"ח מכין');
-        }
-    };
 
     return (
         <div className="space-y-4">
@@ -226,7 +213,12 @@ export default function AdminGradesPage() {
                                 <TableHead>#</TableHead>
                                 <TableHead>פרויקט</TableHead>
                                 <TableHead>סטודנטים</TableHead>
-                                <TableHead>דו&quot;ח מכין</TableHead>
+                                <TableHead title="ציון 0-100, נשמר ביציאה מהשדה">
+                                    דו&quot;ח מכין
+                                    {weights.prep_report !== undefined && (
+                                        <span className="font-normal text-muted-foreground"> ({weights.prep_report}%)</span>
+                                    )}
+                                </TableHead>
                                 <TableHead>ציון סופי</TableHead>
                                 <TableHead></TableHead>
                             </TableRow>
@@ -238,9 +230,11 @@ export default function AdminGradesPage() {
                                     <TableCell>{row.title_he}</TableCell>
                                     <TableCell className="text-sm text-muted-foreground">{row.students.join(", ") || "—"}</TableCell>
                                     <TableCell>
-                                        <Checkbox
-                                            checked={row.prep_report_submitted}
-                                            onCheckedChange={(c) => handleTogglePrep(row, !!c)}
+                                        <PrepReportScoreInput
+                                            key={`${row.project_id}:${row.prep_report_score ?? ""}`}
+                                            projectId={row.project_id}
+                                            score={row.prep_report_score}
+                                            onSaved={() => loadSummary()}
                                         />
                                     </TableCell>
                                     <TableCell>
@@ -270,11 +264,76 @@ export default function AdminGradesPage() {
             <Dialog open={!!selectedProjectId} onOpenChange={(open) => !open && setSelectedProjectId(null)}>
                 <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
                     {selectedRow && (
-                        <ProjectGradeDetail row={selectedRow} adminEmail={adminEmail} weights={weights} onChanged={loadSummary} />
+                        <ProjectGradeDetail row={selectedRow} adminEmail={adminEmail} weights={weights} onChanged={() => loadSummary()} />
                     )}
                 </DialogContent>
             </Dialog>
         </div>
+    );
+}
+
+// Inline 0-100 prep report score, saved on blur or Enter; clearing the
+// field clears the score (the final grade then shows as partial).
+function PrepReportScoreInput({
+    projectId,
+    score,
+    onSaved,
+}: {
+    projectId: string;
+    score: number | null;
+    onSaved: () => void;
+}) {
+    const initial = score === null ? "" : String(score);
+    const [value, setValue] = useState(initial);
+    const [saving, setSaving] = useState(false);
+
+    const save = async () => {
+        const trimmed = value.trim();
+        if (trimmed === initial) return;
+        const next = trimmed === "" ? null : Number(trimmed);
+        if (next !== null && (!Number.isFinite(next) || next < 0 || next > 100)) {
+            toast.error("הציון חייב להיות בין 0 ל-100");
+            setValue(initial);
+            return;
+        }
+        setSaving(true);
+        try {
+            const res = await fetch(`/api/admin/projects/${projectId}/grading/prep-report`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ score: next }),
+            });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body?.error);
+            onSaved();
+        } catch (err) {
+            toast.error(err instanceof Error && err.message ? err.message : 'שגיאה בשמירת ציון דו"ח מכין');
+            setValue(initial);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <Input
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={100}
+            step="any"
+            dir="ltr"
+            placeholder="—"
+            aria-label='ציון דו"ח מכין'
+            className="w-20 h-8 text-center"
+            value={value}
+            disabled={saving}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={save}
+            onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") setValue(initial);
+            }}
+        />
     );
 }
 

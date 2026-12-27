@@ -86,8 +86,7 @@ export const judgeScoreSubmitSchema = z.object({
 
 // The academic advisor's book_team_objectives form: the three
 // non-presentation components plus the advisor's own "deliverables
-// submitted on time" declaration (cascades to
-// projects.prep_report_submitted).
+// submitted on time" declaration.
 export const bookTeamObjectivesSubmitSchema = z.object({
     teamwork: score1to100,
     project_book: score1to100,
@@ -104,6 +103,11 @@ export const advisorJudgeAssignSchema = z.object({
     rubric_template_key: z.enum(PRESENTATION_ROUND_KEYS),
     recipient_name: z.string().min(1, "שדה חובה"),
     recipient_email: z.string().email("כתובת אימייל לא תקינה"),
+});
+
+// Staff-entered prep report score; null clears it.
+export const prepReportScoreSchema = z.object({
+    score: z.number().min(0, "הציון חייב להיות בין 0 ל-100").max(100, "הציון חייב להיות בין 0 ל-100").nullable(),
 });
 
 export const advisorLinkCreateSchema = z.object({

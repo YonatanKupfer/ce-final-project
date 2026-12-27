@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
     const { data: projects } = await supabase
         .from("projects")
-        .select("id, project_number, title_he, title_en, prep_report_submitted")
+        .select("id, project_number, title_he, title_en, prep_report_score")
         .eq("academic_year_id", year.id)
         .eq("status", "approved")
         .eq("is_taken", true)
@@ -101,9 +101,10 @@ export async function GET(request: NextRequest) {
 
     const rows = (projects || []).map((p) => {
         const projectScores = scoresByProject.get(p.id) ?? {};
-        const componentScores: Partial<Record<GradeComponentKey, number>> = {
-            prep_report: p.prep_report_submitted ? 100 : 0,
-        };
+        // The prep report is a staff-entered score on the project itself;
+        // until it's entered the final grade stays partial.
+        const componentScores: Partial<Record<GradeComponentKey, number>> = {};
+        if (p.prep_report_score !== null) componentScores.prep_report = Number(p.prep_report_score);
 
         for (const key of GRADE_COMPONENT_KEYS) {
             if (key === "prep_report") continue;
@@ -123,7 +124,7 @@ export async function GET(request: NextRequest) {
             project_number: p.project_number,
             title_he: p.title_he,
             title_en: p.title_en,
-            prep_report_submitted: p.prep_report_submitted,
+            prep_report_score: p.prep_report_score === null ? null : Number(p.prep_report_score),
             students: studentsByProject.get(p.id) || [],
             component_scores: componentScores,
             complete,

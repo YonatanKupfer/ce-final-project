@@ -113,7 +113,8 @@ export interface Project {
     edit_token: string;
     is_taken: boolean;
     academic_year_id: string | null;
-    prep_report_submitted: boolean;
+    // 0-100, entered by staff; null = not graded yet.
+    prep_report_score: number | null;
     prep_report_marked_at: string | null;
     created_at: string;
     updated_at: string;

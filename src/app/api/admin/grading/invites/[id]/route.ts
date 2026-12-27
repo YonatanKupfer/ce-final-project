@@ -66,13 +66,6 @@ export async function PATCH(
             if (error) {
                 return NextResponse.json({ error: error.message }, { status: 500 });
             }
-            await supabase
-                .from("projects")
-                .update({
-                    prep_report_submitted: parsed.data.deliverables_on_time,
-                    prep_report_marked_at: parsed.data.deliverables_on_time ? new Date().toISOString() : null,
-                })
-                .eq("id", invite.project_id);
             return NextResponse.json({ invite: updated });
         }
 
